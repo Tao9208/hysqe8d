@@ -1,0 +1,24 @@
+services:
+  sqe-qms:
+    build: .
+    image: sqe-qms:latest
+    container_name: sqe-qms
+    restart: unless-stopped
+    ports:
+      - "8000:8000"
+    environment:
+      PORT: "8000"
+      DATA_DIR: /app/data
+      # 上线前请改成随机长字符串；更换后已生成的供应商链接会全部失效
+      APP_SECRET: "${APP_SECRET:-please-change-this-to-a-random-secret}"
+    volumes:
+      # 业务数据持久化：删容器不丢数据
+      - sqe-data:/app/data
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+volumes:
+  sqe-data:

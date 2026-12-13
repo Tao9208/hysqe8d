@@ -22,6 +22,8 @@
 | CPU | 1 核即可 | 无构建步骤，无计算密集操作 |
 | 浏览器（客户端） | Chrome / Edge / Firefox / Safari 最新版 | 富文本编辑、表格、PDF 打印导出依赖现代浏览器能力 |
 
+> 使用 Docker / Docker Compose 部署时，宿主机无需安装 Node.js，仅需 **Docker 20.10+ 与 Compose v2**（见方式二）。
+
 ## 二、环境变量
 
 | 变量 | 必填 | 默认值 | 说明 |
@@ -32,7 +34,7 @@
 
 ## 三、部署方式
 
-### 方式一：标准服务器部署（推荐）
+### 方式一：标准服务器部署（裸机 / 传统 VPS）
 
 ```bash
 # 1. 确认 Node 版本
@@ -100,28 +102,54 @@ server {
 }
 ```
 
-### 方式二：Docker 部署
+### 方式二：Docker Compose 部署（推荐，一条命令）
 
-在项目根目录创建 `Dockerfile`：
+仓库已内置 `Dockerfile`、`docker-compose.yml`、`.dockerignore`，**无需修改任何代码**。宿主机只需 Docker 20.10+ 与 Compose v2，无需安装 Node.js。
 
-```dockerfile
-FROM node:20-alpine
-WORKDIR /app
-COPY . .
-ENV PORT=8000
-EXPOSE 8000
-CMD ["node", "server.js"]
+```bash
+git clone https://github.com/Tao9208/hysqe8d.git
+cd hysqe8d
+docker compose up -d --build
 ```
+
+访问 `http://<服务器IP>:8000`。首次启动会依次完成：构建镜像（Node 20 Alpine，零依赖无需 `npm install`）→ 创建命名卷 `sqe-data` → 自动初始化演示数据 → 监听 8000。
+
+**常用运维命令**：
+
+| 操作 | 命令 |
+|---|---|
+| 查看状态与健康检查 | `docker compose ps` |
+| 实时日志 | `docker compose logs -f` |
+| 重启 | `docker compose restart` |
+| 停止（保留数据） | `docker compose down` |
+| 停止并**清空数据** | `docker compose down -v` |
+| 升级到最新代码 | `git pull && docker compose up -d --build` |
+| 备份数据 | `docker compose cp sqe-qms:/app/data/db.json ./db-backup-$(date +%F).json` |
+
+**自定义密钥（强烈建议）**：在 `docker-compose.yml` 同目录创建 `.env`：
+
+```bash
+APP_SECRET=替换为随机长字符串
+```
+
+或临时指定：`APP_SECRET="随机长字符串" docker compose up -d`。更换 `APP_SECRET` 会使已生成的供应商链接与登录会话全部失效。
+
+**修改对外端口**：编辑 `docker-compose.yml` 中 `ports` 为 `"9000:8000"`（容器内始终为 8000，只改左侧宿主机端口）。
+
+**HTTPS**：容器内不终止 TLS，建议前置 Nginx / Caddy 反向代理到 `127.0.0.1:8000`，并设置 `client_max_body_size 50m`。
+
+**数据持久化**：默认使用命名卷 `sqe-data`，删容器不丢数据；若改用 bind mount（如 `- ./data:/app/data`）且目录为空，应用会自动生成种子数据，无需手工准备（已实测）。
+
+**不使用 Compose 时的等价单条命令**：
 
 ```bash
 docker build -t sqe-qms .
 docker run -d --name sqe-qms -p 8000:8000 \
   -e APP_SECRET="请替换为随机长字符串" \
-  -v /var/lib/sqe-qms:/app/data \
+  -v sqe-data:/app/data \
+  --restart unless-stopped \
   sqe-qms
 ```
-
-> 挂载 `-v ...:/app/data` 可将数据持久化到宿主机，容器重建不丢数据。
 
 ### 方式三：云托管平台（build.sh / run.sh 约定）
 
@@ -210,3 +238,6 @@ docker run -d --name sqe-qms -p 8000:8000 \
 | 面板部署后访问 502 / 打不开 | Node 项目未启动或端口不一致：确认启动命令 `node server.js`、Node ≥ 20，并让反代目标与项目端口一致 |
 | 面板重启后数据回到初始演示数据 | `data/` 目录归运行用户不可写（如属主仍为 root），执行 `chown -R www:www` 或设置 `DATA_DIR` 指向可写目录 |
 | 面板上传图片报 413 | Nginx 默认 `client_max_body_size 1m`，站点配置中改为 `50m` |
+| `docker compose` 启动后浏览器打不开 | 确认 `docker compose ps` 为 `running` 且健康；检查宿主机防火墙是否放行 8000，或端口被占用时改 `ports: "9000:8000"` |
+| 执行 `docker compose down -v` 后数据消失 | `-v` 会删除命名卷 `sqe-data`。仅停止服务请用 `docker compose down`，删除容器前先按上文命令备份 `db.json` |
+| 容器内报 `data=/tmp/...` 且数据不持久 | 挂载未生效或目录不可写：确认 compose 中 `DATA_DIR=/app/data` 且 `volumes` 指向该路径 |
