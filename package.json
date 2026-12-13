@@ -1,0 +1,13 @@
+{
+  "name": "sqe-supplier-quality-console",
+  "version": "1.0.0",
+  "private": true,
+  "description": "SQE 供应商质量管理平台：异常登记、8D 报告协同、供应商绩效评分",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
